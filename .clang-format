@@ -1,0 +1,11 @@
+BinPackArguments: false
+BinPackParameters: false
+AlignAfterOpenBracket: AlwaysBreak
+AllowShortIfStatementsOnASingleLine: true
+AllowAllParametersOfDeclarationOnNextLine: false
+PenaltyReturnTypeOnItsOwnLine: 1000
+PenaltyBreakAssignment: 1000
+BreakBeforeBraces: Mozilla
+IndentCaseLabels: true
+NamespaceIndentation: All
+SpaceBeforeCpp11BracedList: true
