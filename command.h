@@ -3,12 +3,16 @@
 #include <iostream>
 #include <variant>
 
-struct BaseCommand
+struct BaseRenderData
 {
   Vec2 position {};
   Vec2 size {};
+  Color color {};
 
-  friend std::ostream &operator<<(std::ostream &os, const BaseCommand &command)
+  // redo in terms of std println
+  friend std::ostream &operator<<(
+      std::ostream &os,
+      const BaseRenderData &command)
   {
     os << "{ position: { " << command.position.x << ", " << command.position.y
        << " }, size: { " << command.size.x << ", " << command.size.y << " } }";
@@ -17,10 +21,10 @@ struct BaseCommand
   }
 };
 
-struct BoxCommand : BaseCommand
+struct BoxData : BaseRenderData
 {};
 
-struct ButtonCommand : BaseCommand
+struct ButtonData : BaseRenderData
 {};
 
-using Command = std::variant<BaseCommand, BoxCommand, ButtonCommand>;
+using RenderData = std::variant<BaseRenderData, BoxData, ButtonData>;

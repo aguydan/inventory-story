@@ -6,8 +6,9 @@
 struct Parent
 {
   Vec2 size {};
+  Vec2 padding {};
+  Stack<float> child_layout {};
   std::size_t child_count {};
-  Stack<float> layout {};
 };
 
 // State of the current children
@@ -21,5 +22,5 @@ struct State
 {
   Stack<Parent> parent {};
   Stack<Own> own {};
-  Stack<Command> commands {}; // commands to pass to the renderer
+  Stack<RenderData> commands {}; // commands to pass to the renderer
 };

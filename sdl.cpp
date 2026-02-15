@@ -28,9 +28,15 @@ void check(bool result)
 
 constexpr auto commands = init(
     Box {
-        {{.size {500, 600}, .padding {30, 16}}},
+        {{.size {500, 600}, .padding {30, 30}, .color {0x303f40ff}}},
         Box {
-            {{.size {70, 60}, .padding {4, 4}}},
+            {{.size {70, 60}, .padding {0, 0}, .color {0x335861ff}}},
+        },
+        Box {
+            {{.size {70, 60}, .padding {0, 0}, .color {0x335861ff}}},
+        },
+        Box {
+            {{.size {70, 60}, .padding {0, 0}, .color {0x335861ff}}},
         },
     });
 
@@ -84,7 +90,12 @@ SDL_AppResult SDL_AppIterate([[maybe_unused]] void *appstate)
           SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
           SDL_RenderFillRect(renderer, &border);
 
-          SDL_SetRenderDrawColor(renderer, 100, 100, 40, 255);
+          SDL_SetRenderDrawColor(
+              renderer,
+              command.color.r,
+              command.color.g,
+              command.color.b,
+              command.color.a);
           SDL_RenderFillRect(renderer, &rect);
         },
         commands.items[i]);

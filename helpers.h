@@ -1,7 +1,10 @@
 #pragma once
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <type_traits>
+
+constexpr auto STACK_CAPACITY {100};
 
 /* template <template <typename...> class T> struct CommandType
 {};
@@ -30,6 +33,22 @@ struct is_same_template<T<T1...>, T<T2...>> : std::true_type
 template <typename T, typename U>
 constexpr bool is_same_template_v = is_same_template<T, U>::value;
 
+struct Color
+{
+  std::uint8_t r {};
+  std::uint8_t g {};
+  std::uint8_t b {};
+  std::uint8_t a {};
+
+  constexpr Color(std::uint32_t color = 0) noexcept
+  {
+    r = {static_cast<std::uint8_t>((color >> 24) & 0xff)};
+    g = {static_cast<std::uint8_t>((color >> 16) & 0xff)};
+    b = {static_cast<std::uint8_t>((color >> 8) & 0xff)};
+    a = {static_cast<std::uint8_t>(color & 0xff)};
+  }
+};
+
 struct Vec2
 {
   float x, y {};
@@ -53,6 +72,16 @@ struct Vec2
     return Vec2 {x + other.x, y + other.y};
   }
 
+  constexpr Vec2 operator-(const Vec2 &other) const
+  {
+    return Vec2 {x - other.x, y - other.y};
+  }
+
+  constexpr Vec2 operator*(auto other) const
+  {
+    return Vec2 {x * other, y * other};
+  }
+
   constexpr Vec2 operator/(const Vec2 &other) const
   {
     return Vec2 {x / other.x, y / other.y};
@@ -66,7 +95,7 @@ struct Vec2
 
 template <typename T> struct Stack
 {
-  std::array<T, 100> items {};
+  std::array<T, STACK_CAPACITY> items {};
   std::size_t index {};
 
   constexpr auto push(const T &item)

@@ -2,6 +2,7 @@
 #include "command.h"
 #include "helpers.h"
 #include "state.h"
+#include <cstdint>
 #include <string_view>
 #include <tuple>
 
@@ -15,6 +16,7 @@ struct BaseElementConfig
 {
   Vec2 size {};
   Vec2 padding {};
+  Color color {};
   Stack<float> child_layout {};
 };
 
@@ -63,17 +65,15 @@ constexpr auto compute_max_size(const Vec2 &desired_size, State &state)
 
   const auto &parent = *state.parent.top().value();
   const auto &own = *state.own.top().value();
-  Vec2 max_size {};
 
-  if (parent.layout.empty()) {
-    max_size = parent.size / parent.child_count;
-  } else {
-    max_size = Vec2 {
-        desired_size.x * parent.layout.items[own.index % parent.child_count],
-        desired_size.y};
+  if (parent.child_layout.empty()) {
+    return (parent.size - parent.padding * 2) / parent.child_count;
   }
 
-  return max_size;
+  return Vec2 {
+      desired_size.x *
+          parent.child_layout.items[own.index % parent.child_count],
+      desired_size.y};
 }
 
 template <typename... T>
@@ -92,15 +92,21 @@ constexpr auto process_element(const T &element, State &state)
 
   // to separate function
   if constexpr (is_same_template_v<T, Box<U...>>) {
-    state.commands.push(BoxCommand {own.offset, max_size});
+    state.commands.push(BoxData {own.offset, max_size, element.config.color});
   } else if constexpr (is_same_template_v<T, Button<U...>>) {
-    state.commands.push(ButtonCommand {own.offset, max_size});
+    state.commands.push(
+        ButtonData {own.offset, max_size, element.config.color});
   }
 
   const auto child_count = std::tuple_size_v<decltype(element.children)>;
 
   state.parent.push(
-      Parent {max_size, child_count, element.config.child_layout});
+      Parent {
+          max_size,
+          element.config.padding,
+          element.config.child_layout,
+          child_count,
+      });
   state.own.push(Own {own.offset + element.config.padding, 0});
   traverse(element.children, state);
   state.parent.pop();
