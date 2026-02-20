@@ -4,7 +4,7 @@
 #include <optional>
 #include <type_traits>
 
-constexpr auto STACK_CAPACITY {100};
+inline constexpr auto STACK_CAPACITY {100};
 
 /* template <template <typename...> class T> struct CommandType
 {};
@@ -31,63 +31,67 @@ struct is_same_template<T<T1...>, T<T2...>> : std::true_type
 {};
 
 template <typename T, typename U>
-constexpr bool is_same_template_v = is_same_template<T, U>::value;
+inline constexpr bool is_same_template_v = is_same_template<T, U>::value;
 
 struct Color
 {
-  std::uint8_t r {};
-  std::uint8_t g {};
-  std::uint8_t b {};
-  std::uint8_t a {};
+  std::uint8_t r {}, g {}, b {}, a {};
 
-  constexpr Color(std::uint32_t color = 0) noexcept
+  constexpr Color() noexcept = default;
+  constexpr Color(std::uint32_t color) noexcept
+      : r {static_cast<std::uint8_t>((color >> 24) & 0xff)},
+        g {static_cast<std::uint8_t>((color >> 16) & 0xff)},
+        b {static_cast<std::uint8_t>((color >> 8) & 0xff)},
+        a {static_cast<std::uint8_t>(color & 0xff)}
   {
-    r = {static_cast<std::uint8_t>((color >> 24) & 0xff)};
-    g = {static_cast<std::uint8_t>((color >> 16) & 0xff)};
-    b = {static_cast<std::uint8_t>((color >> 8) & 0xff)};
-    a = {static_cast<std::uint8_t>(color & 0xff)};
   }
+};
+
+enum class Direction
+{
+  Horizontal,
+  Vertical
 };
 
 struct Vec2
 {
-  float x, y {};
+  float x {}, y {};
 
-  constexpr Vec2 &operator+=(const Vec2 &other)
+  constexpr Vec2 &operator+=(const Vec2 &other) noexcept
   {
     x += other.x;
     y += other.y;
     return *this;
   }
 
-  constexpr Vec2 &operator-=(const Vec2 &other)
+  constexpr Vec2 &operator-=(const Vec2 &other) noexcept
   {
     x -= other.x;
     y -= other.y;
     return *this;
   }
 
-  constexpr Vec2 operator+(const Vec2 &other) const
+  constexpr Vec2 operator+(const Vec2 &other) const noexcept
   {
     return Vec2 {x + other.x, y + other.y};
   }
 
-  constexpr Vec2 operator-(const Vec2 &other) const
+  constexpr Vec2 operator-(const Vec2 &other) const noexcept
   {
     return Vec2 {x - other.x, y - other.y};
   }
 
-  constexpr Vec2 operator*(auto other) const
+  constexpr Vec2 operator*(auto other) const noexcept
   {
     return Vec2 {x * other, y * other};
   }
 
-  constexpr Vec2 operator/(const Vec2 &other) const
+  constexpr Vec2 operator/(const Vec2 &other) const noexcept
   {
     return Vec2 {x / other.x, y / other.y};
   }
 
-  constexpr Vec2 operator/(auto other) const
+  constexpr Vec2 operator/(auto other) const noexcept
   {
     return Vec2 {x / other, y / other};
   }
@@ -98,15 +102,28 @@ template <typename T> struct Stack
   std::array<T, STACK_CAPACITY> items {};
   std::size_t index {};
 
+  template <typename... U>
+    requires(std::is_same_v<U, T> && ...)
+  constexpr Stack(U &&...l) noexcept
+      : items {std::forward<U>(l)...}, index {sizeof...(U)}
+  {
+  }
+
   constexpr auto push(const T &item)
   {
     items[index] = item;
     index++;
   }
 
-  constexpr std::optional<T *> top()
+  constexpr auto push(T &&item)
   {
-    if (empty()) return std::nullopt;
+    items[index] = std::move(item);
+    index++;
+  }
+
+  constexpr T *top()
+  {
+    if (empty()) return nullptr;
 
     return &items[index - 1];
   }
@@ -115,16 +132,11 @@ template <typename T> struct Stack
   {
     if (empty()) return std::nullopt;
 
-    auto item = std::move(items[index]);
     index--;
-
-    return item;
+    return std::move(items[index + 1]);
   }
 
-  constexpr bool empty() const
-  {
-    if (index < 1) return true;
+  constexpr bool empty() const noexcept { return (index < 1) ? true : false; }
 
-    return false;
-  }
+  constexpr std::size_t size() const noexcept { return index; }
 };

@@ -2,15 +2,10 @@
 #include "command.h"
 #include "helpers.h"
 #include "state.h"
+#include <algorithm>
 #include <cstdint>
 #include <string_view>
 #include <tuple>
-
-enum class Direction
-{
-  Horizontal,
-  Vertical
-};
 
 struct BaseElementConfig
 {
@@ -20,60 +15,131 @@ struct BaseElementConfig
   Stack<float> child_layout {};
 };
 
-template <typename... Elements> struct Element
-{
-  BaseElementConfig config {};
-  std::tuple<Elements...> children {};
-
-  constexpr Element(BaseElementConfig config, Elements... children)
-      : config {config}, children {children...}
-  {
-  }
-};
-
-template <typename... Elements> struct Button : Element<Elements...>
-{
-  std::string_view text {};
-
-  constexpr Button(BaseElementConfig config, Elements... children)
-      : Element<Elements...> {config, children...}
-  {
-  }
-};
-
 struct BoxConfig : BaseElementConfig
 {
-  Direction direction {Direction::Horizontal};
+  Direction direction {Direction::Vertical};
   int gap {};
 };
 
-template <typename... Elements> struct Box : Element<Elements...>
+struct ButtonConfig : BaseElementConfig
 {
-  BoxConfig config {};
+  std::string_view text {};
+};
 
-  constexpr Box(BoxConfig config, Elements... children)
-      : Element<Elements...> {config, children...}, config {config}
+template <typename... T> struct BaseElement
+{
+  BaseElementConfig config {};
+  std::tuple<T...> children {};
+
+  constexpr BaseElement(BaseElementConfig config, T... children)
+      : config {std::move(config)}, children {std::move(children)...}
   {
   }
 };
 
-// Computes max size of a UI element based on parent size or specified
-// layout
-constexpr auto compute_max_size(const Vec2 &desired_size, State &state)
+template <typename... T> struct Button
 {
-  if (state.parent.empty()) return desired_size;
+  BaseElement<T...> base {};
+  ButtonConfig config {};
 
-  const auto &parent = *state.parent.top().value();
-  const auto &own = *state.own.top().value();
-
-  if (parent.child_layout.empty()) {
-    return (parent.size - parent.padding * 2) / parent.child_count;
+  constexpr Button(ButtonConfig config, T... children)
+      : base {config, children...}, config {config}
+  {
   }
 
-  return Vec2 {
-      desired_size.x *
-          parent.child_layout.items[own.index % parent.child_count],
-      desired_size.y};
+  constexpr const auto &children() const noexcept { return base.children; }
+};
+
+template <typename... T> struct Box
+{
+  BaseElement<T...> base {};
+  BoxConfig config {};
+
+  constexpr Box(BoxConfig config, T... children)
+      : base {config, children...}, config {config}
+  {
+  }
+
+  constexpr const auto &children() const noexcept { return base.children; }
+};
+
+// Computes size of a current UI element based on parent size or specified
+// layout
+constexpr auto compute_size(const Vec2 &desired_size, State &state)
+{
+  if (state.parent.empty()) return desired_size;
+  const auto &parent = *state.parent.top();
+
+  // the space inside the parent without padding
+  const auto bounding_box = (parent.size - parent.padding * 2);
+
+  if (parent.child_layout.empty()) {
+    if (parent.direction == Direction::Vertical) {
+      return Vec2 {std::min(desired_size.x, bounding_box.x), desired_size.y};
+    } else {
+      return Vec2 {desired_size.x, std::min(desired_size.y, bounding_box.y)};
+    }
+  };
+
+  const auto &own = *state.own.top();
+
+  if (parent.direction == Direction::Vertical) {
+    return Vec2 {
+        desired_size.x,
+        bounding_box.y *
+            parent.child_layout.items[own.index % parent.child_layout.size()]};
+  } else {
+    return Vec2 {
+        bounding_box.x *
+            parent.child_layout.items[own.index % parent.child_layout.size()],
+        desired_size.y};
+  }
+}
+
+// Computes offset of a next UI element inside parent
+constexpr auto compute_next_offset(const Vec2 &prev_size, State &state)
+{
+  // maybe theres a way to check parent and own once in the process function
+  if (state.parent.empty()) return Vec2 {};
+
+  auto &parent = *state.parent.top();
+  auto &own = *state.own.top();
+
+  if (parent.child_layout.empty()) {
+    if (parent.direction == Direction::Vertical) {
+      return own.offset + Vec2 {0, prev_size.y};
+    } else {
+      return own.offset + Vec2 {prev_size.x, 0};
+    }
+  }
+
+  const auto next_row_index = (own.index + 1) % parent.child_layout.size();
+  float x_offset {};
+  float y_offset {};
+
+  // to a separate function that changes depending on passing y or x by
+  // reference
+  if (parent.direction == Direction::Vertical) {
+    if (next_row_index == 0) {
+      x_offset = own.offset.x + own.max_sibling_size.x;
+      y_offset = parent.offset.y;
+      own.max_sibling_size = Vec2 {};
+    } else {
+      x_offset = own.offset.x;
+      y_offset = own.offset.y + prev_size.y;
+    }
+  } else {
+    if (next_row_index == 0) {
+      x_offset = parent.offset.x;
+      y_offset = own.offset.y + own.max_sibling_size.y;
+      own.max_sibling_size = Vec2 {};
+    } else {
+      x_offset = own.offset.x + prev_size.x;
+      y_offset = own.offset.y;
+    }
+  }
+
+  return Vec2 {x_offset, y_offset};
 }
 
 template <typename... T>
@@ -87,32 +153,34 @@ constexpr auto traverse(const std::tuple<T...> &children, State &state)
 template <typename T, typename... U>
 constexpr auto process_element(const T &element, State &state)
 {
-  auto &own = *state.own.top().value();
-  const auto max_size = compute_max_size(element.config.size, state);
+  auto &own = *state.own.top();
+  const auto size = compute_size(element.config.size, state);
+
+  own.max_sibling_size = Vec2 {
+      std::max(own.max_sibling_size.x, size.x),
+      std::max(own.max_sibling_size.y, size.y)};
 
   // to separate function
   if constexpr (is_same_template_v<T, Box<U...>>) {
-    state.commands.push(BoxData {own.offset, max_size, element.config.color});
+    state.commands.push(BoxData {own.offset, size, element.config.color});
   } else if constexpr (is_same_template_v<T, Button<U...>>) {
-    state.commands.push(
-        ButtonData {own.offset, max_size, element.config.color});
+    state.commands.push(ButtonData {own.offset, size, element.config.color});
   }
-
-  const auto child_count = std::tuple_size_v<decltype(element.children)>;
 
   state.parent.push(
       Parent {
-          max_size,
+          own.offset + element.config.padding,
+          size,
           element.config.padding,
+          element.config.direction,
           element.config.child_layout,
-          child_count,
       });
-  state.own.push(Own {own.offset + element.config.padding, 0});
-  traverse(element.children, state);
+  state.own.push(Own {own.offset + element.config.padding});
+  traverse(element.children(), state);
   state.parent.pop();
   state.own.pop();
 
-  own.offset += max_size;
+  own.offset = compute_next_offset(size, state);
   own.index++;
 }
 

@@ -3,13 +3,12 @@
 #include "ui.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
-#include <cstdint>
 #include <variant>
 
 SDL_Window *window {nullptr};
 SDL_Renderer *renderer {nullptr};
 
-constexpr SDL_Color hex_to_rgba(std::uint32_t color)
+/* constexpr SDL_Color hex_to_rgba(std::uint32_t color)
 {
   Uint8 r {static_cast<Uint8>((color >> 24) & 0xff)};
   Uint8 g {static_cast<Uint8>((color >> 16) & 0xff)};
@@ -17,7 +16,7 @@ constexpr SDL_Color hex_to_rgba(std::uint32_t color)
   Uint8 a {static_cast<Uint8>(color & 0xff)};
 
   return {r, g, b, a};
-}
+} */
 
 void check(bool result)
 {
@@ -28,15 +27,34 @@ void check(bool result)
 
 constexpr auto commands = init(
     Box {
-        {{.size {500, 600}, .padding {30, 30}, .color {0x303f40ff}}},
+        {{.size {500, 600},
+          .padding {30, 30},
+          .color {0x303f40ff},
+          .child_layout {.6f, .2f}},
+         Direction::Vertical},
         Box {
-            {{.size {70, 60}, .padding {0, 0}, .color {0x335861ff}}},
+            {{.size {70, 200}, .padding {10, 0}, .color {0x335861ff}}},
         },
         Box {
-            {{.size {70, 60}, .padding {0, 0}, .color {0x335861ff}}},
+            {{.size {275, 50}, .padding {0, 0}, .color {0x335861ff}}},
         },
         Box {
-            {{.size {70, 60}, .padding {0, 0}, .color {0x335861ff}}},
+            {{.size {170, 60}, .padding {0, 0}, .color {0x335861ff}}},
+        },
+        Box {
+            {{.size {170, 20}, .padding {0, 0}, .color {0x335861ff}}},
+        },
+        Box {
+            {{.size {170, 100}, .padding {0, 0}, .color {0x335861ff}}},
+        },
+        Box {
+            {{.size {60, 10}, .padding {0, 0}, .color {0x335861ff}}},
+        },
+        Box {
+            {{.size {170, 300}, .padding {0, 0}, .color {0x335861ff}}},
+        },
+        Box {
+            {{.size {170, 300}, .padding {0, 0}, .color {0x335861ff}}},
         },
     });
 
@@ -45,7 +63,6 @@ SDL_AppResult SDL_AppInit(
     [[maybe_unused]] int argc,
     [[maybe_unused]] char **argv)
 {
-
   check(SDL_SetAppMetadata("inventory-story", "1.0", nullptr));
 
   check(SDL_Init(SDL_INIT_VIDEO));
@@ -73,22 +90,22 @@ SDL_AppResult SDL_AppIterate([[maybe_unused]] void *appstate)
 
   for (std::size_t i = 0; i < commands.index; i++) {
     std::visit(
-        [](auto &command) {
-          SDL_FRect rect {
+        [](const auto &command) {
+          const SDL_FRect rect {
               command.position.x,
               command.position.y,
               command.size.x,
               command.size.y};
 
-          SDL_FRect border {
-              rect.x - 2,
-              rect.y - 2,
-              rect.w + 4,
-              rect.h + 4,
+          const SDL_FRect border {
+              rect.x + 2,
+              rect.y + 2,
+              rect.w - 4,
+              rect.h - 4,
           };
 
           SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-          SDL_RenderFillRect(renderer, &border);
+          SDL_RenderFillRect(renderer, &rect);
 
           SDL_SetRenderDrawColor(
               renderer,
@@ -96,13 +113,12 @@ SDL_AppResult SDL_AppIterate([[maybe_unused]] void *appstate)
               command.color.g,
               command.color.b,
               command.color.a);
-          SDL_RenderFillRect(renderer, &rect);
+          SDL_RenderFillRect(renderer, &border);
         },
         commands.items[i]);
   }
 
   SDL_RenderPresent(renderer);
-
   SDL_Delay(100);
 
   return SDL_APP_CONTINUE;
