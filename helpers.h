@@ -33,18 +33,32 @@ struct is_same_template<T<T1...>, T<T2...>> : std::true_type
 template <typename T, typename U>
 inline constexpr bool is_same_template_v = is_same_template<T, U>::value;
 
+// hashing stuff
+inline constexpr std::uint32_t default_basis = 0x811C9DC5;
+inline constexpr std::uint32_t prime = 0x01000193;
+
+constexpr std::uint32_t fnv1a(
+    const char *text,
+    std::uint32_t value = default_basis)
+{
+  return text[0] == '\0'
+             ? value
+             : fnv1a(
+                   &text[1],
+                   (value ^ static_cast<std::uint32_t>(text[0])) * prime);
+}
+
 struct Color
 {
   std::uint8_t r {}, g {}, b {}, a {};
 
-  constexpr Color() noexcept = default;
-  constexpr Color(std::uint32_t color) noexcept
+  constexpr Color() = default;
+  constexpr Color(std::uint32_t color)
       : r {static_cast<std::uint8_t>((color >> 24) & 0xff)},
         g {static_cast<std::uint8_t>((color >> 16) & 0xff)},
         b {static_cast<std::uint8_t>((color >> 8) & 0xff)},
         a {static_cast<std::uint8_t>(color & 0xff)}
-  {
-  }
+  {}
 };
 
 enum class Direction
@@ -106,8 +120,7 @@ template <typename T> struct Stack
     requires(std::is_same_v<U, T> && ...)
   constexpr Stack(U &&...l) noexcept
       : items {std::forward<U>(l)...}, index {sizeof...(U)}
-  {
-  }
+  {}
 
   constexpr auto push(const T &item)
   {
