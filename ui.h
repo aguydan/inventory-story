@@ -106,41 +106,51 @@ namespace tory
     {}
   };
 
+  // reset max size to 0 if the next child begins on a new row or column
+  // (depending on parent's direction and child layout)
+  constexpr auto reset_max_size(const ParentContext &parent)
+  {
+    const auto &child = parent.child;
+    if (parent.child_layout.empty()) return child.max_size;
+
+    const auto next_row_index = (child.index + 1) % parent.child_layout.size();
+    return next_row_index == 0 ? Vec2 {} : child.max_size;
+  }
+
   constexpr auto compute_next_offset(
       const Vec2 &prev_size,
-      Parent &parent,
-      Own &own)
+      const ParentContext &parent)
   {
+    const auto &child = parent.child;
+    const bool is_vertical = parent.direction == Direction::Vertical;
+
     if (parent.child_layout.empty()) {
-      if (parent.direction == Direction::Vertical) {
-        return own.offset + Vec2 {0, prev_size.y};
+      if (is_vertical) {
+        return child.offset + Vec2 {0, prev_size.y};
       } else {
-        return own.offset + Vec2 {prev_size.x, 0};
+        return child.offset + Vec2 {prev_size.x, 0};
       }
     }
 
-    const auto next_row_index = (own.index + 1) % parent.child_layout.size();
+    const auto next_row_index = (child.index + 1) % parent.child_layout.size();
     float x_offset {};
     float y_offset {};
 
-    // to a separate function
-    if (parent.direction == Direction::Vertical) {
-      if (next_row_index == 0) {
-        x_offset = own.offset.x + own.max_sibling_size.x;
+    if (next_row_index == 0) {
+      if (is_vertical) {
+        x_offset = child.offset.x + child.max_size.x;
         y_offset = parent.offset.y;
-        own.max_sibling_size = Vec2 {};
       } else {
-        x_offset = own.offset.x;
-        y_offset = own.offset.y + prev_size.y;
+        x_offset = parent.offset.x;
+        y_offset = child.offset.y + child.max_size.y;
       }
     } else {
-      if (next_row_index == 0) {
-        x_offset = parent.offset.x;
-        y_offset = own.offset.y + own.max_sibling_size.y;
-        own.max_sibling_size = Vec2 {};
+      if (is_vertical) {
+        x_offset = child.offset.x;
+        y_offset = child.offset.y + prev_size.y;
       } else {
-        x_offset = own.offset.x + prev_size.x;
-        y_offset = own.offset.y;
+        x_offset = child.offset.x + prev_size.x;
+        y_offset = child.offset.y;
       }
     }
 
@@ -149,36 +159,59 @@ namespace tory
 
   constexpr auto compute_size(
       const Vec2 &desired_size,
-      Parent &parent,
-      Own &own)
+      const ParentContext &parent)
   {
+    const auto &child = parent.child;
     // the space inside the parent without padding
     const auto bounding_box = (parent.size - parent.padding * 2);
+    const bool is_vertical = parent.direction == Direction::Vertical;
 
     if (parent.child_layout.empty()) {
-      if (parent.direction == Direction::Vertical) {
+      if (is_vertical) {
         return Vec2 {std::min(desired_size.x, bounding_box.x), desired_size.y};
       } else {
         return Vec2 {desired_size.x, std::min(desired_size.y, bounding_box.y)};
       }
     };
 
-    if (parent.direction == Direction::Vertical) {
-      return Vec2 {
-          desired_size.x,
-          bounding_box.y * parent.child_layout
-                               .items[own.index % parent.child_layout.size()]};
+    const auto
+        layout_factor = parent.child_layout
+                            .items[child.index % parent.child_layout.size()];
+
+    if (is_vertical) {
+      return Vec2 {desired_size.x, bounding_box.y * layout_factor};
     } else {
-      return Vec2 {
-          bounding_box.x *
-              parent.child_layout.items[own.index % parent.child_layout.size()],
-          desired_size.y};
+      return Vec2 {bounding_box.x * layout_factor, desired_size.y};
     }
   }
 
-  constexpr auto process_element(std::string_view element, State &state)
+  template <typename T> auto get_layout_rect(const T &element, State &state)
   {
-    state.contexts.insert(element, *state.parent.top());
+    if (state.parents.empty()) {
+      return Rect {{}, element.size()};
+    }
+
+    auto &parent = *state.parents.top();
+
+    const auto size = compute_size(element.size(), parent);
+    parent.child.max_size = Vec2 {
+        std::max(parent.child.max_size.x, size.x),
+        std::max(parent.child.max_size.y, size.y)};
+
+    return Rect {parent.child.offset, size};
+  }
+
+  constexpr bool mouseover(const Rect &rect, const EventData &event_data)
+  {
+    auto xa = rect.offset.x;
+    auto xb = rect.offset.x + rect.size.x;
+    auto ya = rect.offset.y;
+    auto yb = rect.offset.y + rect.size.y;
+
+    auto between_x = event_data.mouse_pos.x > xa && event_data.mouse_pos.x < xb;
+    auto between_y = event_data.mouse_pos.y > ya && event_data.mouse_pos.y < yb;
+
+    return between_x && between_y ? true : false;
   }
 
   // forward declaration
@@ -189,38 +222,50 @@ namespace tory
     requires std::is_base_of_v<BaseElement, T>
   constexpr auto process_element(const T &element, State &state)
   {
-    auto &own = *state.own.top();
-    const auto size = state.parent.empty()
-                          ? element.size()
-                          : compute_size(
-                                element.size(), *state.parent.top(), own);
+    Rect rect = get_layout_rect(element, state);
 
-    own.max_sibling_size = Vec2 {
-        std::max(own.max_sibling_size.x, size.x),
-        std::max(own.max_sibling_size.y, size.y)};
+    // handle events
+    auto color = element.color();
 
-    state.render_data.push(BoxData {own.offset, size, element.color()});
+    // if input then
+    //     if focus id == this elem id then
+    //           add text to text buffer
 
+    if (mouseover(rect, state.event_data)) {
+      // event data focus = this elem id
+      color = 0x008800ff;
+    }
+
+    // render
+    state.render_data.push(BoxData {rect.offset, rect.size, color});
+
+    // todo: clamp element padding (cannot be larger than half the size in
+    // either direction)
+
+    // prepare for children children and traverse them recursively
     if constexpr (requires { element.children(); }) {
-      state.parent.push(
-          Parent {
-              own.offset + element.padding(),
-              size,
+      auto next_offset = rect.offset + element.padding();
+
+      state.parents.push(
+          ParentContext {
+              next_offset,
+              rect.size,
               element.padding(),
               element.direction_,
               element.child_layout_,
-          });
-      // rename own to self???
-      state.own.push(Own {own.offset + element.padding()});
+              ChildContext {next_offset}});
       traverse(element.children(), state);
-      state.parent.pop();
-      state.own.pop();
+      state.parents.pop();
     }
 
-    own.offset = state.parent.empty()
-                     ? Vec2 {}
-                     : compute_next_offset(size, *state.parent.top(), own);
-    own.index++;
+    // prepare for next sibling
+    if (!state.parents.empty()) {
+      auto &parent = *state.parents.top();
+
+      parent.child.offset = compute_next_offset(rect.size, parent);
+      parent.child.max_size = reset_max_size(parent);
+      parent.child.index++;
+    }
   }
 
   template <typename... T>
@@ -233,13 +278,10 @@ namespace tory
         children);
   }
 
-  constexpr auto init(const auto &root)
+  constexpr auto init(const auto &root, const EventData &event_data)
   {
-    State state {};
-
-    state.own.push(Own {});
+    State state {.event_data {event_data}};
     process_element(root, state);
-    state.own.pop();
 
     return state.render_data;
   }
