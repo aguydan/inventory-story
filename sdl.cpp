@@ -1,5 +1,7 @@
 #define SDL_MAIN_USE_CALLBACKS 1
 
+#include "font.h"
+#include "sdl-wrapper.h"
 #include "state.h"
 #include "ui.h"
 #include <SDL3/SDL.h>
@@ -10,6 +12,7 @@ namespace
 {
   SDL_Window *window {nullptr};
   SDL_Renderer *renderer {nullptr};
+  Palette palette {256};
 
   auto tree = tory::HBox {
       {.size {1280, 720}, .padding {30, 30}, .color = 0},
@@ -27,20 +30,23 @@ namespace
   };
 
   tory::EventData event_data {};
-} // namespace
 
-void check(bool result)
-{
-  if (!result) {
-    SDL_Log("Couldnt do anything: %s", SDL_GetError());
+  void check(bool result)
+  {
+    if (!result) {
+      SDL_Log("Couldnt do anything: %s", SDL_GetError());
+    }
   }
-}
+} // namespace
 
 SDL_AppResult SDL_AppInit(
     [[maybe_unused]] void **appstate,
     [[maybe_unused]] int argc,
     [[maybe_unused]] char **argv)
 {
+  initialize_font_face();
+  palette.set_default();
+
   check(SDL_SetAppMetadata("inventory-story", "1.0", nullptr));
 
   check(SDL_Init(SDL_INIT_VIDEO));
@@ -102,8 +108,10 @@ SDL_AppResult SDL_AppIterate([[maybe_unused]] void *appstate)
         render_data.items[i]);
   }
 
+  SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+  draw_text("I have news for you, you must obey me", palette, renderer);
   SDL_RenderPresent(renderer);
-  SDL_Delay(20);
+  SDL_Delay(16);
 
   return SDL_APP_CONTINUE;
 }

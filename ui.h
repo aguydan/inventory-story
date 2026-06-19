@@ -227,12 +227,19 @@ namespace tory
     // handle events
     auto color = element.color();
 
+    // if mouseover()
+    //      new elem = handle_mouseover(copy of the element, event data);
+    // if input()
+    //      new elem = handle_input(copy of the element, event data);
+
+    // elements (like inputs) can keep their state in a map and access it by id
+
     // if input then
     //     if focus id == this elem id then
     //           add text to text buffer
 
     if (mouseover(rect, state.event_data)) {
-      // event data focus = this elem id
+      // event data focus = this elem id (this event changes focus)
       color = 0x008800ff;
     }
 
